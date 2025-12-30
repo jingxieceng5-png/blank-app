@@ -1,0 +1,109 @@
+import streamlit as st
+import pandas as pd
+from datetime import datetime, timedelta
+import os
+
+# ==========================================
+# 第一階段：環境與骨架
+# ==========================================
+st.set_page_config(page_title="智慧記帳 App", page_icon="💰")
+st.title("💰 智慧記帳 App")
+st.markdown("---")
+
+# 設定 CSV 檔案路徑
+DATA_FILE = "accounting_records.csv"
+
+# 初始化資料 (讀取檔案或建立新檔案)
+if os.path.exists(DATA_FILE):
+    df = pd.read_csv(DATA_FILE)
+    df['日期'] = pd.to_datetime(df['日期']).dt.date # 確保日期格式正確
+else:
+    df = pd.DataFrame(columns=['日期', '類別', '金額'])
+
+# ==========================================
+# 第二階段：介面佈局與輸入功能
+# ==========================================
+st.subheader("新增支出紀錄")
+col1, col2, col3 = st.columns(3)
+
+with col1:
+    # 日期選擇器，預設為當天
+    input_date = st.date_input("選擇日期", datetime.now().date())
+
+with col2:
+    # 類別下拉選單
+    category_options = ["食", "衣", "住", "行", "育", "樂"]
+    input_cat = st.selectbox("選擇類別", category_options)
+
+with col3:
+    # 金額輸入框
+    input_amt = st.number_input("輸入金額", min_value=0, step=1)
+
+if st.button("新增支出"):
+    new_data = pd.DataFrame([[input_date, input_cat, input_amt]], columns=['日期', '類別', '金額'])
+    df = pd.concat([df, new_data], ignore_index=True)
+    df.to_csv(DATA_FILE, index=False) # 儲存至 CSV
+    st.success(f"已新增：{input_cat} ${input_amt}")
+    st.rerun() # 重新整理顯示新資料
+
+st.markdown("---")
+
+# ==========================================
+# 第三階段：統計功能 (核心邏輯)
+# ==========================================
+st.subheader("數據統計分析")
+
+# 期間統計下拉選單
+period = st.selectbox("選擇統計期間", ["今日", "三天內", "一週內", "一月內", "一年內"])
+today = datetime.now().date()
+
+# 根據選擇過濾資料
+if period == "今日":
+    mask = df['日期'] == today
+elif period == "三天內":
+    mask = df['日期'] >= (today - timedelta(days=3))
+elif period == "一週內":
+    mask = df['日期'] >= (today - timedelta(days=7))
+elif period == "一月內":
+    mask = df['日期'] >= (today - timedelta(days=30))
+else: # 一年內
+    mask = df['日期'] >= (today - timedelta(days=365))
+
+filtered_df = df[mask]
+
+# 顯示統計結果
+if not filtered_df.empty:
+    col_left, col_right = st.columns([1, 1])
+    
+    with col_left:
+        st.write(f"### {period}總計: ${filtered_df['金額'].sum()}")
+        # 各類別累積金額
+        cat_sum = filtered_df.groupby('類別')['金額'].sum()
+        st.table(cat_sum)
+    
+    with col_right:
+        # 圖表化 (加分項目)
+        st.bar_chart(cat_sum)
+else:
+    st.warning(f"{period}尚無資料。")
+
+st.markdown("---")
+
+# ==========================================
+# 加分項目：記錄管理 (刪除功能)
+# ==========================================
+st.subheader("記錄管理")
+if not df.empty:
+    # 顯示所有記錄，附帶索引
+    st.write("所有原始記錄：")
+    st.dataframe(df)
+    
+    # 刪除功能：使用下拉選單選擇索引
+    delete_index = st.selectbox("選擇要刪除的記錄編號 (Index)", df.index)
+    if st.button("❌ 刪除此筆記錄"):
+        df = df.drop(delete_index)
+        df.to_csv(DATA_FILE, index=False)
+        st.error(f"已刪除編號 {delete_index} 的記錄")
+        st.rerun()
+else:
+    st.info("目前沒有任何記錄。")
